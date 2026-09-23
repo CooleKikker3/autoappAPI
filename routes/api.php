@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\AchievementController;
 use App\Http\Controllers\Api\ColorController;
 use App\Http\Controllers\Api\FuelController;
+use App\Http\Controllers\Api\LeaderboardController;
 use App\Http\Controllers\Api\OdometerController;
 use App\Http\Controllers\Api\ReservationController;
 use App\Http\Controllers\Api\TokenController;
@@ -43,6 +44,9 @@ Route::middleware('auth:sanctum')->group(function () {
 
     // Prestaties: wat je hebt gehaald en hoe ver je met de rest bent.
     Route::get('/achievements', [AchievementController::class, 'index']);
+
+    // Klassement: hoe iedereen ervoor staat, naast elkaar.
+    Route::get('/leaderboard', [LeaderboardController::class, 'index']);
 
     // Reserveringen: index, store, show, update en destroy.
     Route::apiResource('reservations', ReservationController::class);

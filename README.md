@@ -79,6 +79,7 @@ volgt `401`.
 | `DELETE` | `/api/token` | Trekt het gebruikte API-token in (uitloggen)      |
 | —        | `/api/reservations` | Reserveringen, zie hieronder             |
 | `GET`    | `/api/achievements` | Prestaties met je eigen voortgang        |
+| `GET`    | `/api/leaderboard`  | Klassement: de cijfers van iedereen      |
 
 Zet `Accept: application/json` op elk verzoek, anders kan Laravel bij een fout een
 HTML-pagina terugsturen in plaats van JSON.
@@ -524,6 +525,47 @@ hele dagen ook echt 168 uur is.
 Uren worden **naar beneden** afgerond op één decimaal, zodat de app nooit "24 van de 24
 uur" laat zien bij een prestatie die je net nog niet hebt.
 
+## Klassement
+
+Waar `/api/achievements` alleen over jou gaat, laat `/api/leaderboard` zien hoe iedereen
+ervoor staat. Dat is bewust: het gaat om één auto die je samen deelt, dus die cijfers zijn
+van iedereen.
+
+```
+GET /api/leaderboard
+```
+
+```json
+{
+  "entries": [
+    {
+      "user": { "id": 1, "name": "Coen", "color": "#2B5FA8" },
+      "kilometers": 1240,
+      "fuelled_cents": 15275,
+      "reservations": 12
+    }
+  ]
+}
+```
+
+| Veld            | Wat het is                                                         |
+| --------------- | ------------------------------------------------------------------ |
+| `kilometers`    | Alle kilometers op zijn of haar naam, over de hele historie         |
+| `fuelled_cents` | Alles bij elkaar opgeteld wat diegene ooit heeft getankt, in centen |
+| `reservations`  | Reserveringen die nog staan; geannuleerde tellen niet mee           |
+
+Twee dingen die je moet weten als je hier iets aan verandert:
+
+**De volgorde is die van de gebruikers zelf, niet van hoog naar laag.** Er zijn drie
+ranglijsten met elk een eigen winnaar, dus één sortering zou toch niet kloppen. De app zet
+ze per lijst op volgorde.
+
+**De kilometers komen uit `FuelLedger::kilometersSince(0)`** en niet uit een eigen
+berekening. Dat is dezelfde verdeling als op de brandstofpagina: kilometers hangen aan de
+persoon die de stand doorgeeft, en de allereerste stand is alleen het beginpunt. Zou je het
+hier anders uitrekenen, dan kloppen het klassement en de brandstofpagina niet meer met
+elkaar, en dat is precies het soort verschil waar iemand een avond naar gaat zoeken.
+
 ## Eigen endpoints toevoegen
 
 In [routes/api.php](routes/api.php), binnen de `auth:sanctum`-groep. De ingelogde
@@ -548,6 +590,7 @@ php artisan test
 | [app/Models/OdometerReading.php](app/Models/OdometerReading.php)                     | Eén doorgegeven kilometerstand                          |
 | [app/Support/FuelLedger.php](app/Support/FuelLedger.php)                             | Kilometers per persoon, de verdeling en het saldo       |
 | [app/Support/Achievements.php](app/Support/Achievements.php)                         | De prestaties en de rekensom eronder                    |
+| [app/Http/Controllers/Api/LeaderboardController.php](app/Http/Controllers/Api/LeaderboardController.php) | Het klassement: ieders kilometers, getankte bedrag en reserveringen |
 | [app/Console/Commands/](app/Console/Commands/)                                        | `user:create`, `user:list` en `reservations:standing`    |
 | [routes/console.php](routes/console.php)                                             | De planning: wanneer `reservations:standing` draait     |
 
