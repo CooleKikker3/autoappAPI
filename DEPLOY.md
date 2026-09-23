@@ -228,16 +228,41 @@ Controleer voor de zekerheid dat `.env` en `vendor/` er niet in zitten — die s
 $ git status --ignored --short | Select-String "^!! \.env"
 ```
 
-Maak daarna een **privé**-repository aan op GitHub en push:
+Maak daarna een repository aan op GitHub en push. Deze staat op
+`CooleKikker3/autoappAPI`:
 
 ```
-$ git remote add origin git@github.com:jouwnaam/upmanager-api.git
+$ git remote add origin https://github.com/CooleKikker3/autoappAPI
 $ git branch -M main
 $ git push -u origin main
 ```
 
-Op de server maak je een sleutel voor dit project. Een deploy key op GitHub hoort bij één
-repository, dus geef elk project zijn eigen sleutel en zijn eigen naam in de SSH-configuratie:
+Die `git branch -M main` is geen formaliteit: `git init` maakt standaard een branch die
+`master` heet, en het deploy-script in stap 14 haalt `origin main` op. Zonder die hernoeming
+staat je code straks op een branch waar de server niet naar kijkt.
+
+### Klonen op de server
+
+De repository is openbaar, en dat maakt dit zo kort als het maar kan — geen sleutels, geen
+tokens, niets om in te stellen:
+
+```
+git clone https://github.com/CooleKikker3/autoappAPI /var/www/upmanager-api
+```
+
+Elke update is daarna gewoon `git pull`, zonder dat de server ergens om vraagt. Voor een
+volgend project is dit precies dezelfde regel met een andere URL en een andere map.
+
+De afweging die daarbij hoort: er staan geen wachtwoorden in de repository — `.env` en de
+database blijven buiten de commit — maar de opzet van je API is wel voor iedereen te lezen.
+Wie een `user_token` wil raden weet zo dat het er vijf tekens zijn. De rem daarop is de
+limiet van vijf pogingen per minuut, niet de onbekendheid van de code, dus dit is een
+verdedigbare keuze. Alleen: zet er nooit een sleutel, wachtwoord of `.env` in.
+
+### Als je hem later toch privé wilt
+
+Dan moet er een of andere sleutel op de server staan. Een deploy key is daarvoor de nette
+vorm: die hoort bij één repository en kan alleen lezen.
 
 ```
 ssh-keygen -t ed25519 -N "" -C "upmanager-api" -f /root/.ssh/id_upmanager
@@ -263,13 +288,16 @@ Host github-upmanager
 chmod 600 /root/.ssh/config
 ```
 
-Nu kun je klonen. Let op de aangepaste hostnaam `github-upmanager` in plaats van `github.com`:
+Daarna zet je de remote om naar de aangepaste hostnaam `github-upmanager` in plaats van
+`github.com`:
 
 ```
-git clone git@github-upmanager:jouwnaam/upmanager-api.git /var/www/upmanager-api
+cd /var/www/upmanager-api
+git remote set-url origin git@github-upmanager:CooleKikker3/autoappAPI.git
+git pull
 ```
 
-Voor het volgende project herhaal je dit met een nieuwe sleutel en een nieuw `Host`-blok.
+Voor een volgend privéproject herhaal je dit met een nieuwe sleutel en een nieuw `Host`-blok.
 
 **Liever geen GitHub?** Dan kun je de bestanden ook gewoon overzetten vanaf je eigen
 computer, maar je bent daarna elke update handmatig aan het kopiëren:
