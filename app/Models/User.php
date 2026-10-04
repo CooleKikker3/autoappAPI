@@ -18,6 +18,16 @@ class User extends Authenticatable
     use HasApiTokens, HasFactory;
 
     /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'is_admin' => 'boolean',
+        ];
+    }
+
+    /**
      * De kleuren waaruit gekozen kan worden. Elke gebruiker heeft er precies
      * één en niemand deelt dezelfde, zodat je in de agenda meteen ziet van wie
      * een reservering is.

@@ -21,6 +21,9 @@ class UserResource extends JsonResource
             'name' => $this->name,
             // Null zolang deze gebruiker nog geen kleur heeft gekozen.
             'color' => $this->color,
+            // Mag standen voor een ander invoeren. De app laat daar een extra
+            // tabblad voor zien; de API controleert het zelf ook.
+            'is_admin' => (bool) $this->is_admin,
         ];
     }
 }

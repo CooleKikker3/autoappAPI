@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Carbon\CarbonInterface;
 use Database\Factories\OdometerReadingFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -61,6 +62,51 @@ class OdometerReading extends Model
      *
      * @throws ValidationException
      */
+    /**
+     * Dezelfde controle, maar dan voor een stand die ergens tússen de
+     * bestaande standen wordt gezet.
+     *
+     * Een beheerder mag een stand van vorige week alsnog invoeren. Die komt
+     * dan niet achteraan maar ertussen, en moet dus aan twee kanten kloppen:
+     * niet lager dan de stand ervoor en niet hoger dan de stand erna. Zou dat
+     * niet kloppen, dan levert het bij `FuelLedger::legs()` een rit van nul
+     * kilometer op en gaat de brandstofverdeling stilletjes scheef.
+     *
+     * @throws ValidationException
+     */
+    public static function ensureFitsAt(int $kilometers, CarbonInterface $at): void
+    {
+        $before = static::where('created_at', '<=', $at)
+            ->orderByDesc('created_at')->orderByDesc('id')->first();
+
+        $after = static::where('created_at', '>', $at)
+            ->orderBy('created_at')->orderBy('id')->first();
+
+        $problems = [];
+
+        if ($before && $kilometers < $before->kilometers) {
+            $problems[] = sprintf(
+                'Op %s stond de teller al op %s km.',
+                $before->created_at->translatedFormat('j F H:i'),
+                number_format($before->kilometers, 0, ',', '.'),
+            );
+        }
+
+        if ($after && $kilometers > $after->kilometers) {
+            $problems[] = sprintf(
+                'Op %s stond de teller op %s km.',
+                $after->created_at->translatedFormat('j F H:i'),
+                number_format($after->kilometers, 0, ',', '.'),
+            );
+        }
+
+        if ($problems !== []) {
+            throw ValidationException::withMessages([
+                'kilometers' => implode(' ', $problems).' Een kilometerteller loopt niet terug.',
+            ]);
+        }
+    }
+
     public static function ensureNotBelowPrevious(int $kilometers): void
     {
         $previous = self::mostRecent();

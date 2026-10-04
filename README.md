@@ -80,6 +80,8 @@ volgt `401`.
 | —        | `/api/reservations` | Reserveringen, zie hieronder             |
 | `GET`    | `/api/achievements` | Prestaties met je eigen voortgang        |
 | `GET`    | `/api/leaderboard`  | Klassement: de cijfers van iedereen      |
+| `GET`    | `/api/users`        | Iedereen die de auto deelt               |
+| —        | `/api/admin/*`      | Beheer, alleen met `is_admin`            |
 
 Zet `Accept: application/json` op elk verzoek, anders kan Laravel bij een fout een
 HTML-pagina terugsturen in plaats van JSON.
@@ -525,6 +527,60 @@ hele dagen ook echt 168 uur is.
 Uren worden **naar beneden** afgerond op één decimaal, zodat de app nooit "24 van de 24
 uur" laat zien bij een prestatie die je net nog niet hebt.
 
+## Beheer: standen voor een ander invoeren
+
+Niet iedereen geeft zijn stand door. Rijdt Thijs en meldt hij niets, dan komen zijn
+kilometers bij de volgende die wél een stand invoert — en betaalt die ook zijn brandstof.
+Een beheerder kan dat achteraf rechtzetten.
+
+Beheerder ben je als `users.is_admin` aan staat. Dat zet je zo:
+
+```bash
+php artisan user:admin Coen       # en met --af haal je het weer weg
+```
+
+| Methode  | Route                    | Doel                                        |
+| -------- | ------------------------ | ------------------------------------------- |
+| `POST`   | `/api/admin/odometer`    | Een stand invoeren op naam van iemand anders |
+| `DELETE` | `/api/admin/odometer/{id}` | Een stand van wie dan ook weghalen         |
+
+Alles onder `/api/admin` loopt door `EnsureUserIsAdmin`. De app verbergt het tabblad al voor
+wie geen beheerder is, maar dat is niets waard zonder deze controle: wie een API-token heeft,
+kan het verzoek ook met de hand sturen.
+
+```json
+{
+  "user_id": 3,
+  "kilometers": 60233,
+  "recorded_at": "2026-10-02 12:00"
+}
+```
+
+`recorded_at` is optioneel; laat je het weg, dan is het nu.
+
+### Waarom dit een apart endpoint is
+
+De gewone route `POST /api/odometer` blijft wat hij was: een stand op jouw eigen naam, van
+nu, en nooit lager dan de laatste. Dat is de juiste strengheid voor dagelijks gebruik.
+
+Hier mag een stand ertússen. Dat vraagt om een andere controle, want
+`OdometerReading::ensureNotBelowPrevious()` kijkt alleen naar de laatste stand. In plaats
+daarvan draait `ensureFitsAt()`, die aan twee kanten kijkt: niet lager dan de stand ervoor en
+niet hoger dan de stand erna. Zonder die tweede helft levert een stand van tussendoor bij
+`FuelLedger::legs()` een rit van nul kilometer op, en gaat de brandstofverdeling stilletjes
+scheef — precies het soort fout dat niemand opmerkt.
+
+### `created_at` is de volgorde
+
+Een stand uit het verleden krijgt zijn `created_at` op het opgegeven moment gezet, en niet op
+nu. Dat is geen slordigheid maar de kern van de zaak: zowel de historie als
+`FuelLedger::legs()` sorteert op `created_at`. Zou de stand gewoon achteraan belanden, dan
+klopt de volgorde niet meer en worden de kilometers aan de verkeerde persoon toegerekend.
+
+Rekenvoorbeeld uit `AdminOdometerTest`: Anja zet 60.178 op 1 oktober, Joost 60.354 op
+3 oktober. Komt Thijs' 60.233 daar met de datum van 2 oktober tussen, dan rijdt Thijs 55
+kilometer en Joost 121. Zonder die tussenstap had Joost alle 176 op zijn naam gekregen.
+
 ## Klassement
 
 Waar `/api/achievements` alleen over jou gaat, laat `/api/leaderboard` zien hoe iedereen
@@ -591,7 +647,9 @@ php artisan test
 | [app/Support/FuelLedger.php](app/Support/FuelLedger.php)                             | Kilometers per persoon, de verdeling en het saldo       |
 | [app/Support/Achievements.php](app/Support/Achievements.php)                         | De prestaties en de rekensom eronder                    |
 | [app/Http/Controllers/Api/LeaderboardController.php](app/Http/Controllers/Api/LeaderboardController.php) | Het klassement: ieders kilometers, getankte bedrag en reserveringen |
-| [app/Console/Commands/](app/Console/Commands/)                                        | `user:create`, `user:list` en `reservations:standing`    |
+| [app/Http/Controllers/Api/AdminOdometerController.php](app/Http/Controllers/Api/AdminOdometerController.php) | Standen invoeren en weghalen voor een ander |
+| [app/Http/Middleware/EnsureUserIsAdmin.php](app/Http/Middleware/EnsureUserIsAdmin.php) | Laat alleen een beheerder door op `/api/admin` |
+| [app/Console/Commands/](app/Console/Commands/)                                        | `user:create`, `user:list`, `user:admin` en `reservations:standing` |
 | [routes/console.php](routes/console.php)                                             | De planning: wanneer `reservations:standing` draait     |
 
 ## Let op

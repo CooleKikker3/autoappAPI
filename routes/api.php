@@ -1,12 +1,14 @@
 <?php
 
 use App\Http\Controllers\Api\AchievementController;
+use App\Http\Controllers\Api\AdminOdometerController;
 use App\Http\Controllers\Api\ColorController;
 use App\Http\Controllers\Api\FuelController;
 use App\Http\Controllers\Api\LeaderboardController;
 use App\Http\Controllers\Api\OdometerController;
 use App\Http\Controllers\Api\ReservationController;
 use App\Http\Controllers\Api\TokenController;
+use App\Http\Controllers\Api\UserController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
@@ -23,6 +25,9 @@ Route::post('/token', [TokenController::class, 'store'])->middleware('throttle:5
 Route::middleware('auth:sanctum')->group(function () {
     Route::get('/me', [TokenController::class, 'me']);
     Route::delete('/token', [TokenController::class, 'destroy']);
+
+    // Iedereen die de auto deelt, met naam en kleur.
+    Route::get('/users', [UserController::class, 'index']);
 
     // Kleuren: het palet en de kleur van de ingelogde gebruiker.
     Route::get('/colors', [ColorController::class, 'index']);
@@ -47,6 +52,15 @@ Route::middleware('auth:sanctum')->group(function () {
 
     // Klassement: hoe iedereen ervoor staat, naast elkaar.
     Route::get('/leaderboard', [LeaderboardController::class, 'index']);
+
+    /*
+    | Beheer: alleen voor wie `is_admin` heeft staan. Bedoeld om standen recht
+    | te zetten die iemand anders vergeten is door te geven.
+    */
+    Route::middleware('admin')->prefix('admin')->group(function () {
+        Route::post('/odometer', [AdminOdometerController::class, 'store']);
+        Route::delete('/odometer/{odometer}', [AdminOdometerController::class, 'destroy']);
+    });
 
     // Reserveringen: index, store, show, update en destroy.
     Route::apiResource('reservations', ReservationController::class);
