@@ -88,11 +88,10 @@ class FuelController extends Controller
 
             // En dan pas verdelen, zodat de zojuist gereden kilometers meedoen.
             $kilometers = FuelLedger::kilometersSinceLastFuelUp();
-            $shares = FuelLedger::split($data['amount_cents'], $kilometers, $request->user()->id);
 
             $fuelUp = new FuelUp([
                 'amount_cents' => $data['amount_cents'],
-                'kilometers' => (int) $kilometers->sum(),
+                'kilometers' => 0,
                 // Vanaf deze stand tellen de kilometers voor de vólgende beurt.
                 'last_reading_id' => $reading->id,
             ]);
@@ -100,13 +99,7 @@ class FuelController extends Controller
             $fuelUp->user()->associate($request->user());
             $fuelUp->save();
 
-            foreach ($shares as $userId => $amountCents) {
-                $fuelUp->shares()->create([
-                    'user_id' => $userId,
-                    'kilometers' => (int) ($kilometers[$userId] ?? 0),
-                    'amount_cents' => $amountCents,
-                ]);
-            }
+            FuelLedger::settle($fuelUp, $kilometers);
 
             return $fuelUp;
         });

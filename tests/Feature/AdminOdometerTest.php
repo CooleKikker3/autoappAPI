@@ -96,7 +96,7 @@ class AdminOdometerTest extends TestCase
         // Thijs reed van 60178 naar 60233, Joost van 60233 naar 60354. Zonder
         // de juiste plek in de historie zou Joost die 55 kilometer van Thijs
         // op zijn naam hebben gekregen.
-        $kilometers = FuelLedger::kilometersSince(0);
+        $kilometers = FuelLedger::kilometersBetween();
 
         $this->assertSame(55, $kilometers[$thijs->id]);
         $this->assertSame(121, $kilometers[$joost->id]);

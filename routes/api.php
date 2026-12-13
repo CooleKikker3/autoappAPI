@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\AchievementController;
+use App\Http\Controllers\Api\AdminFuelController;
 use App\Http\Controllers\Api\AdminOdometerController;
 use App\Http\Controllers\Api\ColorController;
 use App\Http\Controllers\Api\FuelController;
@@ -60,6 +61,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::middleware('admin')->prefix('admin')->group(function () {
         Route::post('/odometer', [AdminOdometerController::class, 'store']);
         Route::delete('/odometer/{odometer}', [AdminOdometerController::class, 'destroy']);
+        Route::post('/fuel', [AdminFuelController::class, 'store']);
     });
 
     // Reserveringen: index, store, show, update en destroy.

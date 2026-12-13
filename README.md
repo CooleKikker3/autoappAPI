@@ -300,12 +300,19 @@ ook, en die kilometers komen dan op naam van degene die tankt.
 ### Waar "sinds de laatste tankbeurt" begint
 
 Een tankbeurt onthoudt in `last_reading_id` de stand die er bij het tanken is ingevoerd.
-Alles met een hoger volgnummer telt mee voor de vólgende afrekening.
+Alles wat in de tijdlijn ná die stand komt, telt mee voor de vólgende afrekening.
 
-Dat gaat dus op volgnummer en niet op tijdstip: tijdstempels zijn maar tot op de seconde
-nauwkeurig, en een stand die in dezelfde seconde wordt ingevoerd zou anders aan de verkeerde
-kant van de streep vallen. Er staat expres geen foreign key op — wordt die stand later
-weggehaald, dan klopt het volgnummer nog steeds.
+"Na" betekent: een later `created_at`, en bij precies dezelfde seconde een hoger volgnummer.
+Dat is dezelfde volgorde als waarin `FuelLedger::legs()` de standen zet; zie
+`FuelLedger::positionOf()`.
+
+Tot december 2026 ging dit alleen op volgnummer. Dat brak zodra een beheerder een stand met
+terugwerkende kracht invoerde: die krijgt een hoog volgnummer maar hoort vooraan in de tijd,
+en viel dan aan de verkeerde kant van de streep. Alleen het tijdstip is ook niet genoeg,
+want dat is maar tot op de seconde nauwkeurig — vandaar het volgnummer als tiebreaker.
+
+Er staat expres geen foreign key op `last_reading_id`. Wordt die stand later weggehaald, dan
+neemt het moment van de tankbeurt zelf zijn plek in; die worden altijd samen opgeslagen.
 
 ### `POST /api/fuel`
 
@@ -340,9 +347,13 @@ Het antwoord is de tankbeurt met de verdeling erbij:
 
 ### De verdeling ligt daarna vast
 
-De `shares` worden bij het tanken opgeslagen en nooit meer herrekend. Haalt iemand later een
-kilometerstand weg, dan verandert de afrekening van toen dus niet — anders zou het saldo van
-iedereen met terugwerkende kracht kunnen schuiven.
+De `shares` worden bij het tanken opgeslagen en daarna niet meer herrekend. Haalt iemand later
+een kilometerstand weg, dan verandert de afrekening van toen dus niet — anders zou het saldo
+van iedereen met terugwerkende kracht kunnen schuiven.
+
+Er is één uitzondering: een beheerder die een tankbeurt tússen twee bestaande zet (zie
+"Beheer" verderop). Dan wordt de tankbeurt direct daarna opnieuw verdeeld. Het opslaan en
+vervangen van een verdeling gebeurt op één plek, `FuelLedger::settle()`.
 
 Delen die niet opgaan worden naar beneden afgerond, en de centen die dan overblijven gaan
 naar wie er het dichtst bij een hele cent zat. De som komt zo altijd precies op het getankte
@@ -527,7 +538,7 @@ hele dagen ook echt 168 uur is.
 Uren worden **naar beneden** afgerond op één decimaal, zodat de app nooit "24 van de 24
 uur" laat zien bij een prestatie die je net nog niet hebt.
 
-## Beheer: standen voor een ander invoeren
+## Beheer: standen en tankbeurten voor een ander invoeren
 
 Niet iedereen geeft zijn stand door. Rijdt Thijs en meldt hij niets, dan komen zijn
 kilometers bij de volgende die wél een stand invoert — en betaalt die ook zijn brandstof.
@@ -543,6 +554,7 @@ php artisan user:admin Coen       # en met --af haal je het weer weg
 | -------- | ------------------------ | ------------------------------------------- |
 | `POST`   | `/api/admin/odometer`    | Een stand invoeren op naam van iemand anders |
 | `DELETE` | `/api/admin/odometer/{id}` | Een stand van wie dan ook weghalen         |
+| `POST`   | `/api/admin/fuel`        | Een tankbeurt invoeren op naam van iemand anders |
 
 Alles onder `/api/admin` loopt door `EnsureUserIsAdmin`. De app verbergt het tabblad al voor
 wie geen beheerder is, maar dat is niets waard zonder deze controle: wie een API-token heeft,
@@ -580,6 +592,41 @@ klopt de volgorde niet meer en worden de kilometers aan de verkeerde persoon toe
 Rekenvoorbeeld uit `AdminOdometerTest`: Anja zet 60.178 op 1 oktober, Joost 60.354 op
 3 oktober. Komt Thijs' 60.233 daar met de datum van 2 oktober tussen, dan rijdt Thijs 55
 kilometer en Joost 121. Zonder die tussenstap had Joost alle 176 op zijn naam gekregen.
+
+### `POST /api/admin/fuel`
+
+Tankt iemand en vergeet hij het door te geven, dan krijgt hij zijn geld niet terug. Een
+beheerder voert de tankbeurt dan achteraf in:
+
+```json
+{
+  "user_id": 3,
+  "amount_cents": 4560,
+  "kilometers": 60150,
+  "recorded_at": "2026-11-03 18:00"
+}
+```
+
+Net als bij `POST /api/fuel` hoort de kilometerstand erbij. Die wordt als stand op naam van
+degene die tankte opgeslagen, op hetzelfde moment, en moet met `ensureFitsAt()` tussen de
+standen ervoor en erna passen. Past hij niet, dan komt er niets bij: geen stand en geen
+tankbeurt. `recorded_at` is optioneel; zonder is het een tankbeurt van nu. Het antwoord is
+de tankbeurt met verdeling, net als bij de gewone route.
+
+**De tankbeurt erna wordt opnieuw verdeeld.** Een tankbeurt ertussen knipt de periode van
+de volgende tankbeurt in tweeën. Bleef die volgende zoals hij was, dan zouden de kilometers
+van vóór de nieuwe tankbeurt twee keer betaald worden. `AdminFuelController` verdeelt die
+volgende daarom opnieuw over alleen de kilometers die nog bij hem horen. Het bedrag en wie
+er betaalde blijven staan, en tankbeurten dáárna veranderen niet: hun begin- en eindpunt
+blijft hetzelfde.
+
+Rekenvoorbeeld uit `AdminFuelTest`: Thijs rijdt 60.000 → 60.100, Anja tot 60.300, en Joost
+tankt bij 60.400 voor € 60 — eerst verdeeld over alle 400 km. Daarna voert de beheerder in
+dat Thijs al bij 60.150 voor € 20 had getankt. Die € 20 is helemaal van Thijs (150 km), en
+de € 60 van Joost gaat nu over 250 km: Anja € 36, Joost € 24.
+
+Een ingevoerde tankbeurt weghalen kan (nog) niet. Ga je de fout in, dan is dat op dit moment
+handwerk in de database.
 
 ## Klassement
 

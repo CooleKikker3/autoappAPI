@@ -32,25 +32,78 @@ class FuelLedger
     /**
      * De kilometers per persoon sinds de laatste tankbeurt.
      *
-     * @return Collection<int, int>  gebruiker-id => kilometers
+     * @return Collection<int, int> gebruiker-id => kilometers
      */
     public static function kilometersSinceLastFuelUp(): Collection
     {
-        return self::kilometersSince(FuelUp::mostRecent()?->last_reading_id ?? 0);
+        return self::kilometersBetween(FuelUp::mostRecent());
     }
 
     /**
-     * De kilometers per persoon, geteld vanaf de standen die ná dit volgnummer
-     * zijn doorgegeven. Met 0 tellen alle standen mee.
+     * De kilometers per persoon tussen twee tankbeurten: ná de stand van
+     * `$after` tot en met de stand van `$upTo`. Laat je `$after` weg, dan telt
+     * alles vanaf het begin mee; laat je `$upTo` weg, dan alles tot nu.
      *
-     * @return Collection<int, int>  gebruiker-id => kilometers
+     * @return Collection<int, int> gebruiker-id => kilometers
      */
-    public static function kilometersSince(int $afterReadingId): Collection
+    public static function kilometersBetween(?FuelUp $after = null, ?FuelUp $upTo = null): Collection
     {
+        $from = $after ? self::positionOf($after) : null;
+        $to = $upTo ? self::positionOf($upTo) : null;
+
         return self::legs()
-            ->filter(fn (array $leg) => $leg['reading_id'] > $afterReadingId)
+            ->filter(function (array $leg) use ($from, $to) {
+                $position = [$leg['at']->getTimestamp(), $leg['reading_id']];
+
+                return ($from === null || ($position <=> $from) > 0)
+                    && ($to === null || ($position <=> $to) <= 0);
+            })
             ->groupBy('user_id')
             ->map(fn ($group) => (int) $group->sum('kilometers'));
+    }
+
+    /**
+     * Waar een tankbeurt in de tijdlijn van standen staat: het moment van zijn
+     * stand, en bij een gelijk moment het volgnummer. Precies de volgorde van
+     * `legs()`.
+     *
+     * Vroeger ging dit alleen op volgnummer, maar een stand die een beheerder
+     * met terugwerkende kracht invoert krijgt een hoog volgnummer terwijl hij
+     * vooraan in de tijd hoort. Op volgnummer viel hij dan aan de verkeerde
+     * kant van de tankbeurt.
+     *
+     * Is de stand van de tankbeurt weggehaald, dan staat het moment van de
+     * tankbeurt zelf ervoor in de plaats; die worden samen opgeslagen.
+     *
+     * @return array{0: int, 1: int}
+     */
+    public static function positionOf(FuelUp $fuelUp): array
+    {
+        $at = OdometerReading::find($fuelUp->last_reading_id)?->created_at ?? $fuelUp->created_at;
+
+        return [$at->getTimestamp(), $fuelUp->last_reading_id];
+    }
+
+    /**
+     * Leg de verdeling van een tankbeurt (opnieuw) vast: wie hoeveel moet
+     * betalen voor deze kilometers. Een bestaande verdeling wordt vervangen.
+     *
+     * @param  Collection<int, int>  $kilometers  gebruiker-id => kilometers
+     */
+    public static function settle(FuelUp $fuelUp, Collection $kilometers): void
+    {
+        $shares = self::split($fuelUp->amount_cents, $kilometers, $fuelUp->user_id);
+
+        $fuelUp->shares()->delete();
+        $fuelUp->update(['kilometers' => (int) $kilometers->sum()]);
+
+        foreach ($shares as $userId => $amountCents) {
+            $fuelUp->shares()->create([
+                'user_id' => $userId,
+                'kilometers' => (int) ($kilometers[$userId] ?? 0),
+                'amount_cents' => $amountCents,
+            ]);
+        }
     }
 
     /**
@@ -91,7 +144,7 @@ class FuelLedger
      * aan tankbeurten verschuldigd bent. Positief betekent dat je nog geld
      * tegoed hebt.
      *
-     * @return Collection<int, int>  gebruiker-id => saldo in centen
+     * @return Collection<int, int> gebruiker-id => saldo in centen
      */
     public static function balances(): Collection
     {
@@ -121,7 +174,7 @@ class FuelLedger
      * meegenomen in de volgende afrekening.
      *
      * @param  Collection<int, int>  $kilometers  gebruiker-id => kilometers
-     * @return Collection<int, int>  gebruiker-id => centen
+     * @return Collection<int, int> gebruiker-id => centen
      */
     public static function split(int $amountCents, Collection $kilometers, int $paidByUserId): Collection
     {

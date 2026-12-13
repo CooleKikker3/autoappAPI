@@ -28,9 +28,9 @@ class LeaderboardController extends Controller
         $users = User::orderBy('id')->get();
 
         // Kilometers hangen aan wie de stand doorgeeft, precies zoals op de
-        // brandstofpagina. Met 0 tellen alle standen mee in plaats van alleen
-        // die sinds de laatste tankbeurt.
-        $kilometers = FuelLedger::kilometersSince(0);
+        // brandstofpagina. Zonder grenzen tellen alle standen mee in plaats van
+        // alleen die sinds de laatste tankbeurt.
+        $kilometers = FuelLedger::kilometersBetween();
 
         $fuelled = FuelUp::query()
             ->selectRaw('user_id, SUM(amount_cents) as total')
