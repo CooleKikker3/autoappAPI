@@ -207,6 +207,58 @@ class AdminFuelTest extends TestCase
         $this->assertDatabaseCount('odometer_readings', 2);
     }
 
+    public function test_een_tankbeurt_omzetten_verandert_alleen_wie_betaalde(): void
+    {
+        $this->stand($this->anja, 60000, '2026-11-01 09:00');
+        $this->stand($this->thijs, 60100, '2026-11-02 09:00');
+        $fuelUp = $this->tankOp($this->joost, 5000, 60200, '2026-11-03 09:00');
+
+        $verdeling = $this->verdeling($fuelUp);
+        Sanctum::actingAs($this->coen);
+
+        $this->patchJson("/api/admin/fuel/{$fuelUp->id}", ['user_id' => $this->thijs->id])
+            ->assertOk()
+            ->assertJsonPath('user.name', 'Thijs');
+
+        // De verdeling en de stand blijven zoals ze waren.
+        $this->assertSame($verdeling, $this->verdeling($fuelUp));
+        $this->assertDatabaseHas('odometer_readings', [
+            'kilometers' => 60200,
+            'user_id' => $this->joost->id,
+        ]);
+
+        // Het voorgeschoten bedrag schuift van Joost naar Thijs.
+        $saldo = FuelLedger::balances();
+        $this->assertSame(5000 - 2500, $saldo[$this->thijs->id]);
+        $this->assertSame(-2500, $saldo[$this->joost->id]);
+        $this->assertSame(0, $saldo->sum());
+    }
+
+    public function test_omzetten_zonder_gereden_kilometers_neemt_het_deel_mee(): void
+    {
+        $this->stand($this->anja, 60000, '2026-11-01 09:00');
+        $fuelUp = $this->tankOp($this->joost, 3000, 60000, '2026-11-03 09:00');
+
+        Sanctum::actingAs($this->coen);
+        $this->patchJson("/api/admin/fuel/{$fuelUp->id}", ['user_id' => $this->thijs->id])->assertOk();
+
+        $this->assertSame([$this->thijs->id => 3000], $this->verdeling($fuelUp));
+        $this->assertSame(0, FuelLedger::balances()[$this->joost->id]);
+        $this->assertSame(0, FuelLedger::balances()[$this->thijs->id]);
+    }
+
+    public function test_alleen_een_beheerder_mag_een_tankbeurt_omzetten(): void
+    {
+        $this->stand($this->anja, 60000, '2026-11-01 09:00');
+        $fuelUp = $this->tankOp($this->joost, 3000, 60100, '2026-11-03 09:00');
+
+        Sanctum::actingAs($this->joost);
+        $this->patchJson("/api/admin/fuel/{$fuelUp->id}", ['user_id' => $this->thijs->id])
+            ->assertForbidden();
+
+        $this->assertSame($this->joost->id, $fuelUp->fresh()->user_id);
+    }
+
     public function test_een_tankbeurt_uit_de_toekomst_wordt_geweigerd(): void
     {
         $this->voerIn($this->thijs, 2000, 60000, now()->addDay()->format('Y-m-d H:i'))

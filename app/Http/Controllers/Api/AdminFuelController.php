@@ -87,4 +87,37 @@ class AdminFuelController extends Controller
             ->response()
             ->setStatusCode(201);
     }
+
+    /**
+     * Een bestaande tankbeurt op naam van iemand anders zetten: voor als Joost
+     * hem invoerde terwijl Thijs betaalde.
+     *
+     * Alleen wie betaalde verandert. De kilometerstand blijft van wie hem
+     * invoerde, en de verdeling blijft zoals hij was; per saldo schuift het
+     * voorgeschoten bedrag dus van de een naar de ander.
+     *
+     * Eén uitzondering: had niemand gereden, dan stond het hele bedrag als
+     * deel op naam van de betaler (zie `FuelLedger::split()`). Dat deel gaat
+     * mee, anders zou de oude betaler ineens een schuld hebben voor brandstof
+     * die hij niet heeft betaald.
+     */
+    public function update(Request $request, FuelUp $fuelUp): JsonResponse
+    {
+        $data = $request->validate([
+            'user_id' => ['required', 'integer', 'exists:users,id'],
+        ]);
+
+        DB::transaction(function () use ($fuelUp, $data) {
+            if ($fuelUp->kilometers === 0) {
+                $fuelUp->shares()
+                    ->where('user_id', $fuelUp->user_id)
+                    ->update(['user_id' => $data['user_id']]);
+            }
+
+            $fuelUp->user()->associate(User::findOrFail($data['user_id']));
+            $fuelUp->save();
+        });
+
+        return FuelUpResource::make($fuelUp->load(['user', 'shares.user']))->response();
+    }
 }

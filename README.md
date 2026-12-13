@@ -555,6 +555,7 @@ php artisan user:admin Coen       # en met --af haal je het weer weg
 | `POST`   | `/api/admin/odometer`    | Een stand invoeren op naam van iemand anders |
 | `DELETE` | `/api/admin/odometer/{id}` | Een stand van wie dan ook weghalen         |
 | `POST`   | `/api/admin/fuel`        | Een tankbeurt invoeren op naam van iemand anders |
+| `PATCH`  | `/api/admin/fuel/{id}`   | Een bestaande tankbeurt op naam van een ander zetten |
 
 Alles onder `/api/admin` loopt door `EnsureUserIsAdmin`. De app verbergt het tabblad al voor
 wie geen beheerder is, maar dat is niets waard zonder deze controle: wie een API-token heeft,
@@ -624,6 +625,22 @@ Rekenvoorbeeld uit `AdminFuelTest`: Thijs rijdt 60.000 → 60.100, Anja tot 60.3
 tankt bij 60.400 voor € 60 — eerst verdeeld over alle 400 km. Daarna voert de beheerder in
 dat Thijs al bij 60.150 voor € 20 had getankt. Die € 20 is helemaal van Thijs (150 km), en
 de € 60 van Joost gaat nu over 250 km: Anja € 36, Joost € 24.
+
+### `PATCH /api/admin/fuel/{id}`
+
+Voor als Joost een tankbeurt invoerde terwijl Thijs betaalde:
+
+```json
+{ "user_id": 3 }
+```
+
+**Alleen wie betaalde verandert.** Dat is een bewuste keuze van Coen. De kilometerstand bij
+het tanken blijft van wie hem invoerde, en de verdeling (`shares`) blijft zoals hij was. Per
+saldo schuift dus alleen het voorgeschoten bedrag van de een naar de ander.
+
+Eén uitzondering: had niemand gereden (`kilometers` is 0), dan stond het hele bedrag als
+deel op naam van de betaler (zie "De verdeling ligt daarna vast"). Dat deel verhuist mee,
+anders zou de oude betaler een schuld overhouden voor brandstof die hij niet betaalde.
 
 Een ingevoerde tankbeurt weghalen kan (nog) niet. Ga je de fout in, dan is dat op dit moment
 handwerk in de database.

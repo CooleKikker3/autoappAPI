@@ -62,6 +62,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::post('/odometer', [AdminOdometerController::class, 'store']);
         Route::delete('/odometer/{odometer}', [AdminOdometerController::class, 'destroy']);
         Route::post('/fuel', [AdminFuelController::class, 'store']);
+        Route::patch('/fuel/{fuelUp}', [AdminFuelController::class, 'update']);
     });
 
     // Reserveringen: index, store, show, update en destroy.
